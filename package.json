@@ -1,6 +1,6 @@
 {
   "name": "fn-music-player",
-  "version": "2.1.4",
+  "version": "2.2.0",
   "description": "咔一下子音乐 · 桌面播放器（独立 exe，兼容飞牛音乐）",
   "main": "electron-main.js",
   "scripts": {
@@ -24,6 +24,8 @@
     "files": [
       "electron-main.js",
       "preload.js",
+      "preload-mini.js",
+      "mini.html",
       "server.cjs",
       "library.cjs",
       "downloader.cjs",

@@ -251,6 +251,53 @@ header .brand .dot{width:10px;height:10px;border-radius:50%;background:var(--acc
   width:15px;height:15px;background:var(--txt);opacity:.45;pointer-events:none;
   -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.1' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.7-3.7'/%3E%3C/svg%3E") center/contain no-repeat;
   mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.1' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.7-3.7'/%3E%3C/svg%3E") center/contain no-repeat}
+/* ---------------------------------------------------------------
+   搜索浮层：不管当前停在播放页还是曲库页，敲字就在搜索框下面弹出来
+   以前只往 #lib-content 里写，播放页那块是 display:none，
+   所以「打了字没反应，得回曲库才看得到」。
+   浮层故意不跟随皮肤取色：它盖在任意背景上，深底浅字最稳。
+   --------------------------------------------------------------- */
+.search-pop{
+  position:absolute; left:0; top:calc(100% + 8px); z-index:60;
+  width:min(440px, calc(100vw - 32px)); padding:6px; border-radius:14px; display:none;
+  max-height:min(62vh, 470px); overflow-y:auto; overscroll-behavior:contain;
+  background:rgba(9,18,34,.975); border:1px solid rgba(160,215,255,.26);
+  box-shadow:0 24px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.07);
+  color:#eaf4ff;
+}
+.search-pop.open{display:block}
+.search-pop .sp-head{
+  display:flex; align-items:baseline; gap:8px; padding:8px 10px 6px;
+  font-size:11.5px; color:#9fc0e0; letter-spacing:.02em;
+}
+.search-pop .sp-head b{color:#eaf4ff; font-weight:600; font-size:12px}
+.search-pop .sp-row{
+  display:flex; align-items:center; gap:10px; padding:7px 10px; border-radius:10px;
+  cursor:pointer; transition:.12s;
+}
+.search-pop .sp-row:hover,.search-pop .sp-row.on{background:rgba(120,190,255,.14)}
+.search-pop .sp-cov{
+  width:34px; height:34px; border-radius:7px; flex:none; overflow:hidden;
+  background:rgba(120,190,255,.16); display:flex; align-items:center; justify-content:center;
+  color:#9fc0e0; font-size:14px;
+}
+.search-pop .sp-cov img{width:100%; height:100%; object-fit:cover; display:block}
+.search-pop .sp-meta{min-width:0; flex:1}
+.search-pop .sp-t{font-size:13px; line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.search-pop .sp-s{font-size:11.5px; color:#9fc0e0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px}
+.search-pop .sp-dur{font-size:11.5px; color:#7fa0c0; flex:none; font-variant-numeric:tabular-nums}
+.search-pop .sp-empty{padding:16px 12px 18px; font-size:12.5px; color:#9fc0e0; line-height:1.7}
+.search-pop .sp-foot{
+  margin:4px 6px 2px; padding:8px 10px; border-top:1px solid rgba(160,215,255,.14);
+  display:flex; justify-content:space-between; gap:10px; font-size:11.5px; color:#9fc0e0;
+}
+.search-pop .sp-foot em{font-style:normal; color:#7fa0c0}
+.search-pop .sp-foot button{color:#7cc7ff; font-size:11.5px}
+.search-pop .sp-foot button:hover{text-decoration:underline}
+/* 极窄窗口：搜索框自己占一整行，浮层跟着收窄，别顶出屏幕 */
+@media (max-width:640px){
+  .search-pop{width:calc(100vw - 24px); left:-6px}
+}
 .vol-row{display:flex;align-items:center;gap:12px;width:100%;max-width:94%}
 .vol-row .vol-ico{font-size:18px;color:var(--txt-dim);flex:none;cursor:pointer;line-height:1;transition:.15s;
   display:flex;align-items:center;justify-content:center}
@@ -2474,6 +2521,12 @@ body.skin-winamp canvas{background:#050805 !important}
         <path d="M7 7.5 17 16.5 12 20V4l5 3.5L7 16.5"/>
       </svg>
     </button>
+    <!-- 极简小窗：独立悬浮窗，一行行歌词 + 播放遥控，所有皮肤通用 -->
+    <button class="btn-theme" id="btn-mini" title="极简小窗（Ctrl+Shift+M）">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="4" width="18" height="16" rx="2"/><rect x="12" y="11" width="7" height="7" rx="1"/>
+      </svg>
+    </button>
     <!-- 全屏：触屏没有 F11，给个能点的入口；全屏后图标变四角向内 -->
     <button class="btn-theme" id="btn-fs" title="全屏 / 退出全屏（F11）">
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
@@ -2491,7 +2544,11 @@ body.skin-winamp canvas{background:#050805 !important}
       </button>
       <div class="look-menu" id="look-menu"></div>
     </div>
-    <div class="searchbox"><input id="in-search" placeholder="搜索歌曲 / 专辑 / 歌手 / 歌单" spellcheck="false"/></div>
+    <div class="searchbox">
+      <input id="in-search" placeholder="搜索歌曲 / 专辑 / 歌手 / 歌单" spellcheck="false" autocomplete="off"/>
+      <!-- 搜索结果浮层：任何页面敲字都从这儿出，不用再切回曲库 -->
+      <div class="search-pop" id="search-pop"></div>
+    </div>
     <div class="user-chip"><span class="avatar" id="avatar">F</span><span id="username"></span></div>
     <button class="btn-logout" id="btn-logout">退出</button>
   </header>
@@ -3208,11 +3265,90 @@ function esc(s){ return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&
 
 /* 搜索 */
 let searchTimer, searchSeq=0, searchCtrl=null;
+
+/* —— 搜索浮层 ——
+   以前搜完只往 #lib-content 写，而那东西在曲库页里（播放页时 display:none），
+   所以在播放页打字等于打给空气，用户以为「搜索坏了」。
+   现在无论停在哪一页，都在搜索框下面弹一列结果：点一条就播，回车去曲库看全部。 */
+const popEl = $('#search-pop');
+let popList = [];
+
+function openPop(){ popEl.classList.add('open'); }
+function closePop(){ popEl.classList.remove('open'); popEl.innerHTML=''; popList=[]; }
+
+function paintPop(list, label, q, note){
+  list = Array.isArray(list) ? list : [];
+  popList = list.slice(0, 12);
+  if(!popList.length){
+    popEl.innerHTML = '<div class="sp-empty">' + (note || ('没有找到「' + esc(q) + '」')) + '</div>';
+    return;
+  }
+  let html = '<div class="sp-head"><b>' + esc(label || '搜索结果') + '</b><span>共 ' + list.length + ' 首</span></div>';
+  html += popList.map(function(t){
+    const n = normalizeTrack(t); const c = coverUrl(n.coverId);
+    return '<div class="sp-row" data-guid="' + esc(n.guid) + '">'
+      + '<div class="sp-cov">' + (c ? '<img src="' + c + '" loading="lazy">' : '♪') + '</div>'
+      + '<div class="sp-meta"><div class="sp-t">' + esc(n.title) + '</div>'
+      + '<div class="sp-s">' + esc(n.artist) + (n.album ? ' · ' + esc(n.album) : '') + '</div></div>'
+      + '<div class="sp-dur">' + fmt(n.duration) + '</div></div>';
+  }).join('');
+  html += '<div class="sp-foot"><span>'
+      + (list.length > popList.length ? '只列前 ' + popList.length + ' 首，回车看全部' : '回车在曲库里看全部')
+      + '</span><button class="sp-all" type="button">曲库中查看 ›</button></div>';
+  popEl.innerHTML = html;
+}
+
+/* 点浮层里的歌直接播；点「曲库中查看」切到曲库页看完整列表 */
+popEl.addEventListener('click', function(e){
+  const row = e.target.closest('.sp-row');
+  if(row){
+    const g = row.dataset.guid;
+    const t = popList.find(function(x){ return normalizeTrack(x).guid === g; });
+    if(t){ setQueue(popList.slice()); playTrack(t); closePop(); }
+    return;
+  }
+  if(e.target.closest('.sp-all')){
+    const q = $('#in-search').value.trim();
+    if(q){ clearTimeout(searchTimer); showLibraryView(); doSearch(q, true); }
+    closePop();
+  }
+});
+/* 点到搜索框以外就收起 */
+document.addEventListener('click', function(e){
+  if(!e.target.closest('.searchbox')) closePop();
+});
+
+/* 切到曲库页（搜索结果最终落在那里） */
+function showLibraryView(){
+  document.querySelectorAll('header .tab').forEach(function(x){
+    x.classList.toggle('active', x.dataset.view === 'library');
+  });
+  $('#player').style.display = 'none';
+  $('#library').style.display = 'flex';
+  const dlv = $('#dl'); if(dlv) dlv.classList.remove('show');
+}
+
 $('#in-search').addEventListener('input',e=>{
   clearTimeout(searchTimer);
   const q=e.target.value.trim();
+  if(q){
+    // 不等 500ms 防抖：本地索引先出一版，让手一敲字就有反应
+    const local = localSearch(q);
+    paintPop(local, '本机曲库', q, local.length ? '' : '本机曲库里没有，正在问 NAS…（第一次搜某个词会慢）');
+    openPop();
+  } else {
+    closePop();
+  }
   // 防抖拉长到 500ms，减少输入过程中的请求次数
   searchTimer=setTimeout(()=>{ if(q) doSearch(q); else { searchSeq++; if(searchCtrl){ try{searchCtrl.abort();}catch(e){} } loadTracks(); } },500);
+});
+$('#in-search').addEventListener('keydown', e=>{
+  if(e.key === 'Escape'){ closePop(); e.target.blur(); }
+  else if(e.key === 'Enter'){
+    e.preventDefault();
+    const q = e.target.value.trim();
+    if(q){ clearTimeout(searchTimer); showLibraryView(); doSearch(q, true); closePop(); }
+  }
 });
 /* —— 本地曲库搜索 ——
    以前只打服务器接口：第一次查一个从没查过的词，NAS 要先建索引，实测 8~13 秒，
@@ -3248,7 +3384,7 @@ function mergeTracks(a, b){
   return out;
 }
 
-async function doSearch(q){
+async function doSearch(q, noPop){
   const box=$('#lib-content');
   const seq=++searchSeq;
   if(searchCtrl){ try{ searchCtrl.abort(); }catch(e){} }
@@ -3262,6 +3398,11 @@ async function doSearch(q){
   }else{
     box.innerHTML='<div class="loading">本机曲库里没有，正在问 NAS…（第一次搜某个词会慢，之后就走缓存了）</div>';
   }
+  // 浮层同步刷新：本地这一版先垫上，服务器回来再补
+  if(!noPop && $('#in-search').value.trim() === q){
+    paintPop(local, '本机曲库', q, '本机曲库里没有「' + q + '」，正在问 NAS…');
+    openPop();
+  }
 
   // ② 再问服务器：可能有本机没扫到的、或服务器那边支持模糊/拼音
   try{
@@ -3272,13 +3413,27 @@ async function doSearch(q){
     if(merged.length){
       renderTracks(merged, '「' + esc(q) + '」找到 ' + merged.length + ' 首'
         + (local.length ? '（本地 ' + local.length + ' 首' + (merged.length > local.length ? '，服务器又补了 ' + (merged.length - local.length) + ' 首' : '') + '）' : '（本地没有，来自 NAS 搜索）'));
+      if(!noPop && $('#in-search').value.trim() === q){
+        paintPop(merged, '「' + q + '」', q);
+        openPop();
+      }
     }
-    else if(!local.length){ box.innerHTML='<div class="empty">没有找到「'+esc(q)+'」相关歌曲</div>'; }
+    else if(!local.length){
+      box.innerHTML='<div class="empty">没有找到「'+esc(q)+'」相关歌曲</div>';
+      if(!noPop && $('#in-search').value.trim() === q){
+        paintPop([], '搜索结果', q, '没有找到「' + esc(q) + '」相关歌曲');
+        openPop();
+      }
+    }
   }catch(e){
     if(seq!==searchSeq) return;
     if(!local.length){
       box.innerHTML='<div class="empty">本地没有，服务器也没在 25 秒内答复。'
         + '<br><span style="opacity:.7">换个短一点的词试试；或先确认 NAS 上飞牛音乐的「曲库」里能看到这首歌。</span></div>';
+      if(!noPop && $('#in-search').value.trim() === q){
+        paintPop([], '搜索结果', q, '本地没有，NAS 也没在 25 秒内答复。<br>换个短一点的词试试，或先确认曲库里真有这首歌。');
+        openPop();
+      }
     }
   }finally{ clearTimeout(timer); }
 }
@@ -4647,12 +4802,24 @@ $('#cp-bt-cover').addEventListener('change', e=>{
   toast(BT.cover ? '封面一起发（需 AVRCP 1.6）' : '不发封面');
 });
 
-/* 快捷键：Ctrl+Shift+B 开关蓝牙面板（Mac 上是 ⌘+Shift+B） */
+/* ===== 极简小窗：按钮 + 快捷键 Ctrl+Shift+M =====
+   小窗是独立窗口，这篇页面只要通知主进程开/关它，其余全交给服务端中控。 */
+function openMini(){
+  if (window.fnNative && window.fnNative.openMini) window.fnNative.openMini();
+  else toast('小窗模式需要在桌面客户端里使用');
+}
+$('#btn-mini').addEventListener('click', e=>{ e.stopPropagation(); openMini(); });
+
+/* 快捷键：Ctrl+Shift+B 蓝牙面板 / Ctrl+Shift+M 极简小窗（Mac 上是 ⌘+Shift） */
 window.addEventListener('keydown', e=>{
   if (!(e.ctrlKey || e.metaKey) || !e.shiftKey) return;
-  if (e.key.toLowerCase() === 'b'){
+  const k=e.key.toLowerCase();
+  if (k === 'b'){
     e.preventDefault();
     if ($('#bt-panel').classList.contains('open')) closeBtPanel(); else openBtPanel();
+  } else if (k === 'm'){
+    e.preventDefault();
+    openMini();
   }
 });
 window.addEventListener('keydown', e=>{
@@ -4954,6 +5121,18 @@ function dlSyncNow(){
 (function ctlFollow(){
   let lastSeq = -1;
   let busy = false;
+  // 从最小化恢复后的一小段保护期：服务端 positionMs 还是离开时的旧值，
+  // 这会儿拿它去校正本地进度，正在播的歌会被硬拉回开头（用户看到的就是"从头播放"）。
+  let visibleGuardUntil = 0;
+
+  function onVisible(){
+    if (document.hidden) return;
+    visibleGuardUntil = Date.now() + 1500;
+    // 先把本地真实进度推上去，等下服务端的位置就是新的了
+    setTimeout(report, 60);
+  }
+  document.addEventListener('visibilitychange', onVisible);
+  window.addEventListener('focus', onVisible);
 
   async function apply(d){
     if (busy) return;
@@ -4977,7 +5156,8 @@ function dlSyncNow(){
         if (d.paused && !audio.paused) audio.pause();
         if (!d.paused && audio.paused) { try { await audio.play(); } catch(e){} }
         const drift = Math.abs(audio.currentTime * 1000 - d.positionMs);
-        if (drift > 3000) audio.currentTime = (d.positionMs || 0) / 1000;
+        // 恢复窗口的瞬间别用旧进度回拉；本地没换歌时，本地 currentTime 才是准的
+        if (drift > 3000 && Date.now() >= visibleGuardUntil) audio.currentTime = (d.positionMs || 0) / 1000;
         if (typeof d.volume === 'number' && Math.abs(audio.volume - d.volume) > 0.01) audio.volume = d.volume;
       }
     }catch(e){}
@@ -4999,7 +5179,9 @@ function dlSyncNow(){
 
   // 把本地状态报上去：位置、暂停、以及用户主动换的歌
   async function report(){
-    if (document.hidden || !currentTrack) return;
+    // 最小化时也要上报本地真实进度：否则服务端记的是旧位置，恢复后会把歌拉回开头。
+    // 窗口隐藏时 setInterval 会被浏览器节流，但这里 3 秒一次足够让服务端跟上。
+    if (!currentTrack) return;
     try{
       await api('/api/ctl/tick', {
         method: 'POST',

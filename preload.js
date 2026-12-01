@@ -38,6 +38,9 @@ contextBridge.exposeInMainWorld('fnNative', {
 
   /** 手动纠偏：窗口被挤到别的屏上时调一下 */
   fixGeometry() { ipcRenderer.send('fs:fix'); },
+
+  /** 极简小窗：开一个独立悬浮窗（遥控+逐行歌词，出声仍在主窗口） */
+  openMini() { ipcRenderer.send('mini:open'); },
 });
 
 contextBridge.exposeInMainWorld('fnBt', {

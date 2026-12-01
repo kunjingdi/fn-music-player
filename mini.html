@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小窗播放 · 咔一下子音乐</title>
+<style>
+/* ============ 极简小窗：皮肤中性 + 取当前皮肤主色 ============
+   小窗是独立窗口，不套 index.html 里任何一套完整皮肤；
+   但会从 localStorage 读 fn-look 对应的主色，让配色跟主界面一致。 */
+:root{
+  --bg:#10131c; --bg2:#171b27; --fg:#eef1f7; --dim:#9299ac;
+  --accent:#ffd23f; --accent2:#7c5cff; --line:rgba(255,255,255,.10);
+  --panel:rgba(255,255,255,.05); --radius:14px;
+}
+*{box-sizing:border-box; margin:0; padding:0}
+html,body{height:100%}
+body{
+  font:14px/1.5 "Microsoft YaHei","PingFang SC",system-ui,sans-serif;
+  color:var(--fg);
+  background:linear-gradient(160deg,var(--bg),var(--bg2));
+  overflow:hidden;
+  -webkit-user-select:none; user-select:none;
+  display:flex; flex-direction:column;
+}
+/* 可拖动区：除了按钮和歌词滚动，整块都能拖 */
+body{ -webkit-app-region:drag; }
+button,input,.lyric-view{ -webkit-app-region:no-drag; }
+
+/* —— 顶栏：封面 / 曲目 / 控制 —— */
+.top{
+  display:flex; align-items:center; gap:12px;
+  padding:14px 14px 10px; flex:none;
+  border-bottom:1px solid var(--line);
+}
+.cover{
+  width:58px; height:58px; border-radius:10px; flex:none;
+  background:var(--panel); overflow:hidden;
+  display:flex; align-items:center; justify-content:center;
+  color:var(--dim); font-size:22px;
+  box-shadow:0 6px 18px rgba(0,0,0,.28);
+}
+.cover img{width:100%;height:100%;object-fit:cover;display:block}
+.meta{min-width:0; flex:1}
+.title{
+  font-size:15px; font-weight:700; line-height:1.3;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.artist{font-size:12px; color:var(--dim); margin-top:3px;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ctl{display:flex; align-items:center; gap:4px; flex:none}
+.ctl button{
+  width:34px; height:34px; border:0; border-radius:9px;
+  background:var(--panel); color:var(--fg); cursor:pointer;
+  display:flex; align-items:center; justify-content:center;
+  transition:background .15s,transform .1s;
+}
+.ctl button:hover{background:rgba(255,255,255,.14)}
+.ctl button:active{transform:scale(.92)}
+.ctl button svg{width:17px;height:17px;fill:currentColor}
+.ctl button.play{background:var(--accent); color:#16120a; width:40px;height:40px}
+.ctl button.play svg{width:19px;height:19px}
+
+/* —— 进度条 —— */
+.bar{height:3px; background:var(--line); flex:none; position:relative}
+.bar > i{display:block; height:100%; width:0; background:var(--accent); transition:width .3s linear}
+.times{display:flex;justify-content:space-between; font-size:10px; color:var(--dim);
+  padding:4px 14px 0; flex:none}
+
+/* —— 歌词区：一行一行，当前句居中高亮 —— */
+.lyric-view{
+  flex:1; min-height:0; overflow:hidden; position:relative;
+  -webkit-mask-image:linear-gradient(180deg,transparent 0,#000 18%,#000 82%,transparent 100%);
+          mask-image:linear-gradient(180deg,transparent 0,#000 18%,#000 82%,transparent 100%);
+}
+#lyricInner{transition:transform .38s cubic-bezier(.22,.61,.36,1); will-change:transform}
+.lyric-line{
+  padding:7px 16px; text-align:center; font-size:15px; line-height:1.45;
+  color:var(--dim); white-space:nowrap; overflow:hidden;
+  transform-origin:center center; transition:transform .3s,opacity .3s,color .3s;
+}
+.lyric-line .tx{display:inline-block; white-space:nowrap}
+.lyric-line.active{color:var(--fg); font-weight:700}
+.lyric-line.active .tx{ color:var(--accent); }
+.lyric-line.no-lyric{opacity:.5; font-size:13px}
+/* 当前句过长时横向缓慢滚动 */
+.lyric-line.scroll .tx{
+  animation:lrcroll var(--run,6s) linear infinite alternate;
+}
+@keyframes lrcroll{ from{transform:translateX(var(--from,6px))} to{transform:translateX(var(--to,-40px))} }
+
+/* —— 底栏：歌词展开 / 置顶 / 回到主窗 —— */
+.foot{
+  display:flex; align-items:center; gap:6px;
+  padding:8px 12px 12px; flex:none; border-top:1px solid var(--line);
+}
+.foot button{
+  border:1px solid var(--line); background:transparent; color:var(--dim);
+  border-radius:8px; padding:6px 10px; font-size:12px; cursor:pointer;
+}
+.foot button:hover{color:var(--fg); border-color:var(--accent)}
+.foot .sp{flex:1}
+.hint{font-size:11px;color:var(--dim);opacity:.7}
+
+/* 展开歌词模式：窗口变高，字号变大 */
+body.expanded .lyric-line{font-size:19px; padding:9px 16px}
+body.expanded .cover{width:44px;height:44px}
+body.expanded .top{padding:10px 12px 8px}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="cover" id="cover"><span id="coverPh">♪</span></div>
+  <div class="meta">
+    <div class="title" id="title">未播放</div>
+    <div class="artist" id="artist">咔一下子音乐 · 小窗模式</div>
+  </div>
+  <div class="ctl">
+    <button id="prev" title="上一首"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zm3 7 9-7v14z"/></svg></button>
+    <button id="pp" class="play" title="播放/暂停"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+    <button id="next" title="下一首"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM6 5l9 7-9 7z"/></svg></button>
+  </div>
+</div>
+
+<div class="bar"><i id="barFill"></i></div>
+<div class="times"><span id="tCur">0:00</span><span id="tDur">0:00</span></div>
+
+<div class="lyric-view" id="lyricView"><div id="lyricInner"><div class="lyric-line no-lyric">等待播放…</div></div></div>
+
+<div class="foot">
+  <button id="expand" title="展开/收起歌词">展开歌词</button>
+  <button id="ontop" title="窗口置顶">置顶</button>
+  <span class="sp"></span>
+  <span class="hint" id="hint">拖动空白处移动窗口</span>
+  <button id="close" title="关闭小窗">关闭</button>
+</div>
+
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+const svgPlay='<path d="M8 5v14l11-7z"/>';
+const svgPause='<path d="M7 5h4v14H7zm6 0h4v14h-4z"/>';
+
+/* —— 跟随主界面皮肤主色 —— */
+function applyAccent(){
+  let look='skin-brutal';
+  try{ look=localStorage.getItem('fn-look')||look; }catch(e){}
+  const accents={
+    'skin-brutal':'#ffe066','skin-glass':'#00b6ff','skin-pixel':'#39ff88',
+    'skin-neumorph':'#7c8cff','skin-clay':'#8f74ff','skin-swiss':'#ffffff',
+    'skin-lumen':'#ffb547','skin-winamp':'#4da8ff',
+    'theme-violet':'#a86bff','theme-emerald':'#2dd4a7','':'#4da8ff'
+  };
+  document.documentElement.style.setProperty('--accent',accents[look]||'#ffd23f');
+}
+applyAccent();
+window.addEventListener('storage',applyAccent);   // 主窗换肤后小窗实时跟上
+
+const fmt=ms=>{ if(!ms||isNaN(ms))return '0:00'; const s=Math.floor(ms/1000); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// 小窗与主窗同源，localStorage 共享：数据源直接读主窗写的 fn:src
+const sourcePrefix=()=>{ try{ return localStorage.getItem('fn:src')==='docker'?'/api/d':'/api/p'; }catch(e){ return '/api/p'; } };
+async function api(path,opts={}){
+  const r=await fetch(path,{headers:{'Accept':'application/json'},...opts});
+  const ct=r.headers.get('content-type')||'';
+  return ct.includes('json')? await r.json() : r;
+}
+async function command(action,extra={}){
+  try{
+    return await api('/api/ctl/command',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action,...extra})
+    });
+  }catch(e){}
+}
+
+/* —— 播放控制 —— */
+$('#prev').addEventListener('click',()=>command('prev'));
+$('#next').addEventListener('click',()=>command('next'));
+$('#pp').addEventListener('click',()=>{
+  const btn=$('#pp');
+  // 乐观更新：先切图标，等 state 回来再校准（服务端下发就是 100ms 级）
+  const playing=btn.dataset.playing==='1';
+  btn.dataset.playing=playing?'0':'1';
+  btn.querySelector('svg').innerHTML=playing?svgPlay:svgPause;
+  command(playing?'pause':'resume');
+});
+
+/* —— 底栏按钮 —— */
+$('#expand').addEventListener('click',async()=>{
+  const on=document.body.classList.toggle('expanded');
+  $('#expand').textContent=on?'收起歌词':'展开歌词';
+  if(window.fnMini) window.fnMini.setExpanded(on);
+  setTimeout(renderLyrics,120);
+});
+$('#ontop').addEventListener('click',async()=>{
+  if(!window.fnMini) return;
+  const on=await window.fnMini.toggleTop();
+  $('#ontop').style.color=on?'var(--accent)':'';
+  $('#ontop').textContent=on?'已置顶':'置顶';
+});
+$('#close').addEventListener('click',()=>{ if(window.fnMini) window.fnMini.close(); });
+
+/* —— 歌词：解析 + 提词器式逐行滚动（与主界面同一套视觉） —— */
+let lyricLines=[], curIdx=-1, curGuid='';
+function parseLrc(raw){
+  if(!raw) return [];
+  const lines=[], re=/\[(\d{1,2}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g;
+  for(const rawLine of String(raw).split(/\r?\n/)){
+    const times=[...rawLine.matchAll(re)].map(mm=>{
+      const min=+mm[1],sec=+mm[2];
+      const frac=mm[3]?(+mm[3]).toString().padEnd(3,'0').slice(0,3):'0';
+      return min*60000+sec*1000+ +frac;
+    });
+    const text=rawLine.replace(re,'').trim();
+    if(!text) continue;
+    for(const t of times) lines.push({time:t,text});
+  }
+  return lines.sort((a,b)=>a.time-b.time);
+}
+function pickLyric(list){
+  if(!list||!list.length) return '';
+  for(const l of list){ const t=l&&(l.content||l.lyric||l.lrc||l.text); if(t) return t; }
+  return '';
+}
+async function loadLyrics(guid,prefix){
+  curGuid=guid;
+  const inner=$('#lyricInner');
+  inner.innerHTML='<div class="lyric-line no-lyric">加载歌词…</div>';
+  curIdx=-1;
+  try{
+    const r=await api(prefix+'/lyric/list?trackGUID='+encodeURIComponent(guid));
+    const list=(r&&r.data&&(r.data.tracks||r.data.list||r.data.items))||[];
+    const lrc=pickLyric(Array.isArray(list)?list:[list]);
+    lyricLines=parseLrc(lrc);
+    if(curGuid!==guid) return;              // 期间切歌了，丢弃旧结果
+    if(!lyricLines.length){ inner.innerHTML='<div class="lyric-line no-lyric">暂无歌词</div>'; return; }
+    inner.innerHTML=lyricLines.map((l,i)=>`<div class="lyric-line" data-i="${i}"><span class="tx">${esc(l.text)}</span></div>`).join('');
+    renderLyrics();
+  }catch(e){
+    if(curGuid===guid) inner.innerHTML='<div class="lyric-line no-lyric">歌词加载失败</div>';
+  }
+}
+function fitLine(el){
+  const tx=el.firstElementChild;
+  if(!tx){ el.classList.remove('scroll'); return; }
+  const avail=el.clientWidth-12, w=tx.scrollWidth;
+  if(w<=avail+4){ el.classList.remove('scroll'); return; }
+  const shift=Math.ceil(w-avail)+6;
+  if(el.classList.contains('scroll')&&el.style.getPropertyValue('--to')===(-shift)+'px') return;
+  el.style.setProperty('--from','6px');
+  el.style.setProperty('--to',(-shift)+'px');
+  el.style.setProperty('--run',Math.max(3.4,Math.min(18,(shift*2)/120)).toFixed(2)+'s');
+  el.classList.add('scroll');
+}
+function renderLyrics(){
+  const view=$('#lyricView'), inner=$('#lyricInner');
+  const kids=[...inner.querySelectorAll('.lyric-line:not(.no-lyric)')];
+  if(!kids.length||!view.clientHeight) return;
+  const half=Math.floor(view.clientHeight/2);
+  inner.style.paddingTop=half+'px';
+  inner.style.paddingBottom=half+'px';
+  const anchor=Math.max(0,curIdx), curEl=kids[anchor];
+  if(curEl){
+    const target=curEl.offsetTop+curEl.offsetHeight/2-half;
+    inner.style.transform='translateY('+(-Math.max(0,target))+'px)';
+  }
+  kids.forEach((el,i)=>{
+    const on=curIdx>=0&&i===curIdx;
+    el.classList.toggle('active',on);
+    let factor,alpha;
+    if(on){factor=1;alpha=1;}
+    else if(curIdx<0){factor=.86;alpha=.4;}
+    else{
+      const d=Math.abs(i-curIdx);
+      factor=d===1?.94:d===2?.87:.80;
+      alpha=d===1?.6:d===2?.45:.32;
+    }
+    el.style.transform='scale('+factor+')';
+    el.style.opacity=alpha;
+    if(on) fitLine(el); else el.classList.remove('scroll');
+  });
+}
+function updateLyric(ms){
+  if(!lyricLines.length) return;
+  let idx=-1;
+  for(let i=0;i<lyricLines.length;i++){ if(lyricLines[i].time<=ms) idx=i; else break; }
+  if(idx===curIdx) return;
+  curIdx=idx;
+  renderLyrics();
+}
+window.addEventListener('resize',()=>setTimeout(renderLyrics,80));
+
+/* —— 轮询中控状态：小窗只是显示+遥控，出声永远在主窗口 —— */
+let lastState=null;
+async function poll(){
+  let d;
+  try{ const r=await api('/api/ctl/state'); d=r&&r.data; }catch(e){ return; }
+  if(!d) return;
+  lastState=d;
+  // 曲目信息
+  if(d.guid){
+    $('#title').textContent=d.title||'未命名';
+    $('#artist').textContent=d.artist||'未知歌手';
+    if(d.coverId){
+      const url=sourcePrefix()+'/static/cover?coverId='+encodeURIComponent(d.coverId);
+      const img=$('#cover').querySelector('img')||document.createElement('img');
+      if(img.src!==location.origin+url){ img.src=url; $('#cover').replaceChildren(img); }
+    }else{
+      $('#cover').innerHTML='<span id="coverPh">♪</span>';
+    }
+    if(d.guid!==curGuid){
+      loadLyrics(d.guid,sourcePrefix());
+    }
+  }else{
+    $('#title').textContent='未播放';
+    $('#artist').textContent='咔一下子音乐 · 小窗模式';
+    if(curGuid){ curGuid=''; lyricLines=[]; $('#lyricInner').innerHTML='<div class="lyric-line no-lyric">等待播放…</div>'; }
+  }
+  // 播放/暂停
+  const playing=!!d.playing;
+  const pp=$('#pp');
+  pp.dataset.playing=playing?'1':'0';
+  pp.querySelector('svg').innerHTML=playing?svgPause:svgPlay;
+  // 进度
+  const dur=(d.duration||0)*1000, pos=d.positionMs||0;
+  $('#barFill').style.width=(dur?Math.min(100,pos/dur*100):0)+'%';
+  $('#tCur').textContent=fmt(pos);
+  $('#tDur').textContent=fmt(dur);
+  updateLyric(pos);
+}
+setInterval(poll,700);
+poll();
+</script>
+</body>
+</html>

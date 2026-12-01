@@ -29,6 +29,54 @@ process.on('uncaughtException', e => { console.error('[UNCAUGHT]', (e && e.stack
 process.on('unhandledRejection', e => { console.error('[REJECT]', (e && e.stack) || e); });
 
 let win = null;
+let miniWin = null;    // 极简小窗：独立窗口，只做显示+遥控，出声永远在主窗口
+
+/* ============ 极简小窗 ============
+   设计要点：小窗不碰 audio。它轮询服务端的 /api/ctl/state 显示，按钮发 /api/ctl/command，
+   主窗口的 ctlFollow 每秒 poll 到 seq 变化就跟着播/停/切歌。两边天然同步，不会各播各的。 */
+function createMiniWindow() {
+  if (miniWin && !miniWin.isDestroyed()) {
+    miniWin.show(); miniWin.focus();
+    return;
+  }
+  const COMPACT = { w: 320, h: 300 };   // 紧凑：封面+控制+几行歌词
+  // 贴着主窗口右上角外侧放，不挡主界面
+  let x = 40, y = 40;
+  try {
+    if (win && !win.isDestroyed()) {
+      const b = win.getBounds();
+      x = Math.max(0, b.x + b.width - COMPACT.w - 24);
+      y = Math.max(0, b.y + 24);
+    }
+  } catch (e) {}
+
+  miniWin = new BrowserWindow({
+    width: COMPACT.w, height: COMPACT.h,
+    minWidth: 260, minHeight: 220,
+    x, y,
+    backgroundColor: '#10131c',
+    autoHideMenuBar: true,
+    title: '小窗播放 · 咔一下子音乐',
+    alwaysOnTop: true,
+    skipTaskbar: false,
+    resizable: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload-mini.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      zoomFactor: 1,
+    },
+  });
+  miniWin.loadURL(URL_MAIN + '/mini.html');
+  miniWin.setAlwaysOnTop(true, 'floating');
+  try { miniWin.webContents.setVisualZoomLevelLimits(1, 1); } catch (e) {}
+
+  miniWin.on('closed', () => { miniWin = null; });
+  // 小窗里按 Esc 关闭，跟主窗全屏那套一致的手感
+  miniWin.webContents.on('before-input-event', (e, input) => {
+    if (input.type === 'keyDown' && input.key === 'Escape') { e.preventDefault(); miniWin.close(); }
+  });
+}
 
 /* ==================================================================
    全屏：把窗口死死钉在"它本来那块屏幕"上
@@ -383,6 +431,22 @@ function registerIpc() {
       window: win.getBounds(), fullscreen: win.isFullScreen(),
       target: fsTarget(),
     };
+  });
+
+  /* ================= 极简小窗 ================= */
+  ipcMain.on('mini:open', () => createMiniWindow());
+  ipcMain.on('mini:close', () => { if (miniWin && !miniWin.isDestroyed()) miniWin.close(); });
+  ipcMain.handle('mini:toggleTop', () => {
+    if (!miniWin || miniWin.isDestroyed()) return false;
+    const on = !miniWin.isAlwaysOnTop();
+    miniWin.setAlwaysOnTop(on, 'floating');
+    return on;
+  });
+  ipcMain.handle('mini:setExpanded', (_e, on) => {
+    if (!miniWin || miniWin.isDestroyed()) return;
+    const b = miniWin.getBounds();
+    // 展开只加高，宽度不动；保持左上角固定，别让窗口往下跑出屏幕
+    miniWin.setBounds({ x: b.x, y: b.y, width: b.width, height: on ? 560 : 300 });
   });
 
   /* ================= 蓝牙（Windows SMTC → AVRCP） ================= */

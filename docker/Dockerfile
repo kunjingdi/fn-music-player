@@ -30,7 +30,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 # 只拷运行必需文件。切勿 COPY 整个目录，否则 config.local.json 会进镜像。
 # icon_512.png 是「没有内嵌封面的歌」的兜底封面（规范 5.3 要求必须 200 + 图）
-COPY server.cjs library.cjs downloader.cjs index.html download.html icon_512.png ./
+COPY server.cjs library.cjs downloader.cjs index.html download.html mini.html icon_512.png ./
 
 EXPOSE 8530
 VOLUME ["/data"]

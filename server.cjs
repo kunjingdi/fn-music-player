@@ -1002,6 +1002,7 @@ const server = http.createServer(async (req, res) => {
     };
     if (p === '/' || p === '/index.html') return sendHtml(isFull ? 'index.html' : 'download.html');
     if (p === '/download.html') return sendHtml('download.html');
+    if (p === '/mini.html') return sendHtml('mini.html');   // 极简小窗（独立窗口加载）
 
     // 图标：浏览器会无条件要 /favicon.ico，不给就每次开页面都留一条 404 红字，
     // 标签页也没图标。桌面版带 icon.ico，容器里没有就回 204 让浏览器安静下来。
